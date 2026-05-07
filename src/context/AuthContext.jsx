@@ -30,10 +30,12 @@ export function AuthProvider({ children }) {
         .select('*')
         .eq('id', userId)
         .single()
+      
       if (error) {
         console.error('❌ Error fetching profile:', error.code, error.message)
         return null
       }
+      
       console.log('✅ Perfil encontrado:', data.full_name, data.role)
       setProfile(data)
       return data
@@ -48,51 +50,64 @@ export function AuthProvider({ children }) {
     initialized.current = true
 
     const initAuth = async () => {
-      console.log('🔐 AuthContext init...')
+      setLoading(true)
       try {
         const { data: sessionData } = await supabase.auth.getSession()
-        console.log('📡 getSession:', sessionData?.session?.user?.email || 'no session')
         
         if (sessionData?.session?.user) {
-          setUser(sessionData.session.user)
-          await fetchProfile(sessionData.session.user.id)
+          const currentUser = sessionData.session.user
+          setUser(currentUser)
+          // Esperamos a que el perfil cargue antes de quitar el loading inicial
+          await fetchProfile(currentUser.id)
         }
       } catch (err) {
         console.error('❌ Auth init error:', err.message)
       } finally {
         setLoading(false)
-        console.log('✅ Auth loading done')
       }
     }
+    
     initAuth()
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
       console.log('🔄 Auth event:', event)
-      if (session?.user) {
-        setUser(session.user)
-        await fetchProfile(session.user.id)
-        setLoading(false)
+      
+      if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
+        if (session?.user) {
+          setUser(session.user)
+          await fetchProfile(session.user.id)
+        }
       } else if (event === 'SIGNED_OUT') {
         setUser(null)
         setProfile(null)
-        setLoading(false)
-      } else {
-        setLoading(false)
       }
+      
+      // Solo quitamos loading cuando estemos seguros de tener (o no) el perfil
+      setLoading(false)
     })
 
     return () => subscription.unsubscribe()
   }, [fetchProfile])
 
+  // CORRECCIÓN AQUÍ: La función login ahora es síncrona respecto al perfil
   const login = async (email, password) => {
     console.log('🔑 Intentando login...')
+    
+    // 1. Autenticar
     const { data, error } = await supabase.auth.signInWithPassword({ email, password })
-    if (error) {
-      console.error('❌ Login error:', error.message, error.status)
-      throw error
+    if (error) throw error
+
+    // 2. Cargar perfil inmediatamente
+    // Esto asegura que cuando 'login' termine en el componente, 
+    // el estado 'profile' ya esté seteado en el Context.
+    const userProfile = await fetchProfile(data.user.id)
+    
+    if (!userProfile) {
+      throw new Error('No se pudo encontrar el perfil del usuario.')
     }
-    console.log('✅ Login exitoso:', data.user?.email)
-    return data
+
+    setUser(data.user)
+    return { user: data.user, profile: userProfile }
   }
 
   const register = async (email, password, fullName, role) => {
@@ -101,19 +116,22 @@ export function AuthProvider({ children }) {
       password,
       options: { data: { full_name: fullName, role } }
     })
+    
     if (error) throw error
+    
     if (data.user) {
       const { error: profileError } = await supabase
         .from('profiles')
         .insert({ id: data.user.id, full_name: fullName, role })
+      
       if (profileError) throw profileError
+      await fetchProfile(data.user.id)
     }
     return data
   }
 
   const logout = async () => {
-    const { error } = await supabase.auth.signOut()
-    if (error) throw error
+    await supabase.auth.signOut()
     setUser(null)
     setProfile(null)
   }
@@ -126,13 +144,13 @@ export function AuthProvider({ children }) {
       .eq('id', user.id)
       .select()
       .single()
+    
     if (error) throw error
     setProfile(data)
     return data
   }
 
   const enterAsDemo = () => {
-    console.log('🎭 Entrando en modo demo')
     setUser({ id: 'mock-user', email: 'admin@quarii.com' })
     setProfile(MOCK_PROFILE)
     setLoading(false)
@@ -159,4 +177,3 @@ export function useAuth() {
   if (!context) throw new Error('useAuth must be used within AuthProvider')
   return context
 }
-

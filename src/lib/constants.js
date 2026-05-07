@@ -11,7 +11,7 @@ export const ROLE_NAVIGATION = {
     { label: 'Inicio', path: '/dashboard', icon: 'layout-dashboard', section: 'principal' },
     { label: 'Mis Clases', path: '/cursos', icon: 'book-open', section: 'principal' },
     { label: 'Calendario', path: '/agenda', icon: 'calendar', section: 'principal' },
-    { label: 'Mensajes', path: '/muro', icon: 'grid-3x3', section: 'principal' },
+    { label: 'Widgets', path: '/muro', icon: 'grid-3x3', section: 'principal' },
     { label: 'Mis Notas', path: '/estadisticas', icon: 'bar-chart-3', section: 'principal' },
     { label: 'Configuración', path: '/perfil', icon: 'settings', section: 'cuenta' }
   ],
